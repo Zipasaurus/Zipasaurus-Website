@@ -69,7 +69,7 @@ html,body{overflow-x:clip}main{touch-action:pan-y}main img{-webkit-user-drag:non
 /* ===== zipasaurus.me terminal theme (website copy only) ===== */
 :root{--term:#33ff66;--term-dim:#7ac98f;--term-bg:#060a06;--term-panel:#0a0f0a;--term-line:#1d3a24}
 body{background:var(--term-bg);color:#e6f5e9;font-family:ui-monospace,'Courier New',monospace;padding-top:var(--top-h,150px)}
-#site-top{position:fixed;top:0;left:0;right:0;z-index:9;background:var(--term-panel);border-bottom:1px solid var(--term-line)}
+#site-top{position:fixed;top:0;left:0;right:0;z-index:9;background:#0a0f0a;opacity:1;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;border-bottom:1px solid var(--term-line)}
 .site-head{padding:12px 16px 10px;color:var(--term);font-family:ui-monospace,'Courier New',monospace}
 .site-head .prompt{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .site-head .prompt b{color:#fff;font-weight:700}
@@ -78,7 +78,7 @@ body{background:var(--term-bg);color:#e6f5e9;font-family:ui-monospace,'Courier N
 .site-links a{color:var(--term);text-decoration:none;padding:2px 4px}
 .site-links a:hover{background:#12351c;color:#fff}
 .site-links a.active{color:#fff;text-decoration:underline;text-underline-offset:3px}
-#nav{position:static;background:rgba(6,10,6,.97);border-top:1px dashed var(--term-line);border-bottom:0;padding:9px 12px}
+#nav{position:static;background:#0a0f0a;opacity:1;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;border-top:1px dashed var(--term-line);border-bottom:0;padding:9px 12px}
 #nav .brand{color:var(--term);font-family:ui-monospace,'Courier New',monospace;font-weight:700}
 #nav .brand::before{content:'~/';color:var(--term-dim)}
 #nav button{font-family:ui-monospace,'Courier New',monospace;border-radius:4px}
@@ -108,6 +108,12 @@ textarea{background:#050805;color:#c8ffd8;border:1px solid var(--term-line);bord
 .site-foot{padding:26px 16px 90px;color:var(--term-dim);font-size:13px;border-top:1px dashed var(--term-line);margin-top:10px}
 .site-foot a{color:var(--term);text-decoration:none;margin-right:14px}
 .site-foot a:hover{text-decoration:underline}
+
+/* navbar ghosting fix: every fixed-header layer fully opaque solid terminal
+   background — no translucency, blur or shadow for content to bleed through */
+#site-top,#site-top .site-head,#site-top .site-links,#nav{background:#0a0f0a!important;background-color:#0a0f0a!important;opacity:1!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important}
+#site-top .site-links{position:static!important;transform:none!important}
+#site-top{isolation:isolate}
 @media(max-width:640px){.site-head{padding:10px 12px 8px}.site-head .prompt{font-size:12.5px}.site-links{font-size:13px;gap:4px 12px}.grid{gap:7px;padding:10px}}
 </style>
 <div id=nav-scroll-bar></div><svg id=scroll-frame aria-hidden=true><path id=frame-left></path><path id=frame-right></path></svg><div id=site-top><header class=site-head>
