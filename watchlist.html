@@ -1,5 +1,5 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Watchlist • Zipasaurus</title><meta name="description" content="Zipasaurus Watchlist - Movies, Series, and Animations"><link rel="icon" type="image/x-icon" href="/images/PageIcon.ico">
-<style>body{background:#111;margin:0;font-family:sans-serif;color:#fff}nav{position:sticky;top:0;background:#111;padding:10px;z-index:2}nav button{margin:3px;padding:9px 14px;border:0;border-radius:20px;cursor:pointer}.grid{box-sizing:border-box;display:grid;grid-auto-flow:row;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;padding:10px}.card{cursor:pointer;aspect-ratio:2/3;background:#222;overflow:hidden;contain:layout paint}.card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .18s,filter .25s}.card img.loaded.revealed{opacity:1}.card img.low-quality{filter:blur(.7px) saturate(.96);transform:scale(1.015)}
+<style>body{background:#111;margin:0;font-family:sans-serif;color:#fff}nav{position:sticky;top:0;background:#111;padding:10px;z-index:2}nav button{margin:3px;padding:9px 14px;border:0;border-radius:20px;cursor:pointer}.grid{box-sizing:border-box;display:grid;grid-auto-flow:row;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;padding:10px}.card{cursor:pointer;aspect-ratio:2/3;background:#222;overflow:hidden;contain:layout paint style;content-visibility:auto;contain-intrinsic-size:auto 195px}.card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .18s}.card img.loaded.revealed{opacity:1}.card img.low-quality{transform:scale(1.015)}
 #modal{display:none;position:fixed;inset:0;background:#000d;z-index:5;overflow:auto;padding:16px;box-sizing:border-box;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 html.modal-open,html.modal-open body{overscroll-behavior:none}
 #modal textarea,.fr{overscroll-behavior:contain}
@@ -32,7 +32,7 @@ nav button.save-top:hover{background:#2a2a2a;color:#fff}
 :root{--bar:#536dfe;--bar-glow:rgba(83,109,254,.95);transition:--bar .45s ease}
 /* stacking: image cards < purple bars < navbar < popout/modal */
 .grid,.addmore{position:relative;z-index:2}
-#nav-scroll-bar{position:fixed;z-index:3;pointer-events:none!important;background:var(--bar);box-shadow:0 0 8px var(--bar-glow);left:0;top:0;height:3px;width:0;transition:background-color .45s ease,box-shadow .45s ease}
+#nav-scroll-bar{position:fixed;z-index:3;pointer-events:none!important;background:var(--bar);box-shadow:0 0 8px var(--bar-glow);left:0;top:0;height:3px;width:100%;transform:scaleX(0);transform-origin:left center;will-change:transform;contain:layout style;transition:background-color .45s ease,box-shadow .45s ease}
 /* Side+bottom frame is ONE SVG path per side (down the edge, round the
    bottom corner arc, along the bottom to the centre). No separate corner
    element, nothing fades in: the corner is drawn by the same stroke,
@@ -42,8 +42,8 @@ nav button.save-top:hover{background:#2a2a2a;color:#fff}
    above the real screen bottom. dvh tracks the dynamic toolbar; the JS
    visualViewport sync below is the redundancy for engines/viewers where
    dvh lags or is unsupported. Firefox does not resize, so it is unaffected. */
-#scroll-frame{position:fixed;top:0;left:0;width:100vw;width:100dvw;height:100vh;height:100dvh;z-index:3;pointer-events:none!important;overflow:visible}
-#scroll-frame path{fill:none;stroke:var(--bar);stroke-width:3;stroke-linecap:butt;filter:drop-shadow(0 0 8px var(--bar-glow));transition:stroke .45s ease,filter .45s ease}
+#scroll-frame{position:fixed;top:0;left:0;width:100vw;width:100dvw;height:100vh;height:100dvh;z-index:3;pointer-events:none!important;overflow:visible;will-change:transform;contain:layout style;transform:translateZ(0)}
+#scroll-frame path{fill:none;stroke:var(--bar);stroke-width:3;stroke-linecap:butt;transition:stroke .45s ease}
 nav{position:fixed;top:0;left:0;right:0;z-index:9;box-sizing:border-box;pointer-events:auto!important;transform:none!important;visibility:visible!important;opacity:1!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-y;cursor:grab}
 nav:active{cursor:grabbing}
 body{padding-top:var(--nav-h,54px)}
@@ -155,7 +155,7 @@ function pct(x){let t=totalEps(x); if(t)return Math.round(doneEps(x)/t*100); ret
 function isWatched(x){return !!state.watched[key(x)]||pct(x)==100}
 function esc(s){return String(s??'').replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 let curTab=0,watchFilter=-1,cardEls=[],pageScrollY=0,modalOpen=false,curItem=null,curSeason=null,curBtns=null;
-const posterCache=new Map(),posterFailed=new Set(); // src -> retained low/high Images; entries are NEVER evicted, so decoded posters stay cached in memory for the whole session
+const posterCache=new Map(),posterFailed=new Set(),posterImgs=new Map(); // src -> Set of card imgs (applyPoster touches only these, never scans the DOM) // src -> retained low/high Images; entries are NEVER evicted, so decoded posters stay cached in memory for the whole session
 /* Progressive posters: every poster first loads at low quality (~100px).
    A card only upgrades to full quality after it has been continuously
    shown on screen for 0.1s; scrolling away before then cancels the timer,
@@ -179,9 +179,10 @@ function makeCard(x){let d=document.createElement('div');d.className='card';d.da
  else if(_pe&&_pe.state=='loaded'){im.src=_pe.lowSrc;im.classList.add('loaded');if(_pe.lowSrc!==x.poster)im.classList.add('low-quality')}
  else if(posterFailed.has(x.poster)){im.classList.add('settled')}
  else{im.dataset.src=x.poster;if(_pe&&_pe.state=='loading')im.src=_pe.lowSrc}
+ if(!posterImgs.has(x.poster))posterImgs.set(x.poster,new Set());posterImgs.get(x.poster).add(im);
  d.appendChild(im);observePoster(im);
  let b=document.createElement('span');b.className='badge';d.appendChild(b);cardEls.push([x,b]);return d}
-function refreshBadges(){cardEls.forEach(([x,b])=>{let p=pct(x);b.textContent=p?p+'%':'';b.style.display=p?'block':'none'})}
+function refreshBadges(root){cardEls.forEach(([x,b])=>{if(root&&!root.contains(b))return;if(!b.isConnected)return;let p=pct(x);b.textContent=p?p+'%':'';b.style.display=p?'block':'none'})}
 
 /* Fixed page height before images load: every poster grid gets its exact
    final height reserved up front from card count and the same column maths
@@ -216,7 +217,7 @@ function buildWatched(){let sy=window.scrollY;let sec=document.getElementById('s
  // unique by title, prefer non-Dad category
  let uniq=[...new Map(D.items.filter(isWatched).sort((a,b)=>a.cat-b.cat).map(x=>[x.title,x])).values()];
  uniq.filter(x=>watchFilter<0||x.cat==watchFilter).forEach(x=>g.appendChild(makeCard(x)));
- sec.appendChild(g);reserveGridHeight(g);refreshBadges();queueSection(6,true);rippleReveal(sec);if(!modalOpen)window.scrollTo(0,sy)}
+ sec.appendChild(g);reserveGridHeight(g);refreshBadges(sec);queueSection(6,true);window.dispatchEvent(new Event('watchlist-geo'));rippleReveal(sec);if(!modalOpen)window.scrollTo(0,sy)}
 function openItem(x,keepModalScroll){curItem=x;requestHighPoster(x.poster,true);preloadEpisodeStills(x);
  let p=pct(x);
  document.getElementById('left').innerHTML=`<img src="${esc(x.poster)}"><h2>${esc(x.title)}</h2>`+x.info.filter(i=>!/\bN\/A\b/i.test(i)).map(i=>`<div>${esc(i)}</div>`).join('')+`<div id=completion><b>Completion: ${p}%</b>${totalEps(x)?` (${doneEps(x)}/${totalEps(x)} episodes)`:''}</div>`;
@@ -347,9 +348,9 @@ document.addEventListener('keydown',e=>{if(e.key=='Escape'&&modalOpen)closeModal
 /* ---- Poster preload/cache (progressive quality) -------------------------
    EVERY poster (all tabs, 214 unique) preloads at LOW quality (~100px)
    as soon as the page opens -- current tab first (top-left to right),
-   then every other tab, 24 at a time. A card upgrades to FULL quality
+   then every other tab, 8 at a time. A card upgrades to FULL quality
    only after it has been continuously shown on screen for 0.1s (see
-   posterObserver), 6 upgrades at a time. Each entry keeps retained
+   posterObserver), 3 upgrades at a time. Each entry keeps retained
    off-DOM Images in posterCache forever (never evicted), and card <img>s
    keep their src, so scrolling past a card can never unload/blank it,
    and an upgraded poster never drops back to low quality. A poster
@@ -357,7 +358,7 @@ document.addEventListener('keydown',e=>{if(e.key=='Escape'&&modalOpen)closeModal
    Switching tabs re-prioritises that tab's pending low posters to
    the front. */
 let queue=[],activeLoads=0,highQueue=[],activeHighLoads=0;
-const MAX_POSTER_LOADS=24,MAX_HIGH_LOADS=6;
+const MAX_POSTER_LOADS=8,MAX_HIGH_LOADS=3; // fewer concurrent decodes = main thread stays free for scrolling/bars
 /* Low-quality variant of a poster URL (~100px wide), where the host
    supports resizing. IMDb/Amazon SX100 is ~6KB vs ~200KB full size;
    Kitsu tiny, TMDB w92 and Wikimedia 120px are similarly small. Hosts
@@ -383,9 +384,29 @@ function posterEntry(src){
  }
  return e;
 }
-function applyPoster(e){
- document.querySelectorAll('img[data-poster-src]').forEach(img=>{
-  if(img.dataset.posterSrc!==e.src)return;
+/* Poster DOM writes are chunked through one rAF queue (max ~6ms /
+   10 posters per frame) so a burst of image loads finishing together
+   can never monopolise a frame and stall the scroll bars, which run
+   on their own rAF loop. Only the 1-3 card imgs registered for a
+   poster are touched -- previously every load scanned every card img
+   in the document (hundreds) and forced style recalc each time. */
+const applyQueue=new Set();let applyRaf=null;
+function applyPoster(e){applyQueue.add(e);if(applyRaf===null)applyRaf=requestAnimationFrame(processApplyQueue)}
+function processApplyQueue(){
+ applyRaf=null;const t0=performance.now();let n=0;
+ for(const e of applyQueue){
+  applyQueue.delete(e);applyPosterNow(e);n++;
+  if(n>=10||performance.now()-t0>6)break;
+ }
+ if(applyQueue.size)applyRaf=requestAnimationFrame(processApplyQueue);
+}
+function applyPosterNow(e){
+ const imgs=posterImgs.get(e.src);if(!imgs)return;
+ const key=e.state+'/'+e.highState;
+ imgs.forEach(img=>{
+  if(!img.isConnected){imgs.delete(img);return} // pruned Watched rebuilds
+  if(img.dataset.appliedKey===key)return;
+  img.dataset.appliedKey=key;
   if(e.highState=='loaded'){delete img.dataset.src;if(img.getAttribute('src')!==e.displaySrc)img.src=e.displaySrc;img.classList.add('loaded');img.classList.remove('low-quality')}
   else if(e.state=='loaded'){delete img.dataset.src;if(img.getAttribute('src')!==e.lowSrc)img.src=e.lowSrc;img.classList.add('loaded');if(e.lowSrc!==e.src)img.classList.add('low-quality')}
   else if(e.state=='failed'&&e.highState=='failed'){delete img.dataset.src;img.classList.add('settled');img.classList.remove('low-quality')}
@@ -416,13 +437,13 @@ function startPoster(e){
    if(!e.retried&&e.lowSrc!==e.src){e.retried=true;e.img.src=e.lowSrc+(e.lowSrc.includes('?')?'&':'?')+'retry=1'}
    else done(false);
   };
-  try{e.img.fetchPriority=e.priority||'auto'}catch(_){}
+  try{e.img.fetchPriority=e.priority||'low'}catch(_){}
   e.img.src=e.lowSrc;
  });
 }
 function pump(){while(activeLoads<MAX_POSTER_LOADS&&queue.length){const e=queue.shift();if(e.state=='queued')startPoster(e)}}
 /* Full-quality upgrade: queued only after a card has been shown for 0.1s
-   (or the poster is opened), 6 at a time, retained forever once loaded. */
+   (or the poster is opened), 3 at a time, retained forever once loaded. */
 function enqueueHigh(e){
  if(e.highState!='idle')return;
  e.highState='queued';
@@ -454,7 +475,7 @@ function startHighPoster(e){
   if(!e.highRetried){e.highRetried=true;img.src=e.src+(e.src.includes('?')?'&':'?')+'retry=1'}
   else done(false);
  };
- try{img.fetchPriority='high'}catch(_){}
+ try{img.fetchPriority='auto'}catch(_){} // HQ upgrade must not outrank scrolling
  img.src=e.src;
 }
 function pumpHigh(){while(activeHighLoads<MAX_HIGH_LOADS&&highQueue.length){const e=highQueue.shift();if(e.highState=='queued')startHighPoster(e)}}
@@ -507,17 +528,24 @@ function rippleReveal(sec){
  const imgs=[...sec.querySelectorAll('.card img')];
  if(!imgs.length)return;
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){imgs.forEach(im=>im.classList.add('revealed'));return}
- const cards=[...sec.querySelectorAll('.card')];
- let cols=cards.filter(c=>c.offsetTop===cards[0].offsetTop).length;
- if(cols<1)cols=1;
+ const grid=sec.querySelector('.grid');
+ let cols=grid?getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length:1;
+ if(!cols||cols<1)cols=1;
  imgs.forEach(im=>im.classList.remove('revealed'));
+ /* One timer per ring-delay group (~28 max), not one per card (~214):
+    each timer adds 'revealed' to its whole ring in one style pass. */
+ const byDelay=new Map();
  imgs.forEach((im,i)=>{
   const ring=Math.max(Math.floor(i/cols),i%cols);
   const delay=Math.min(1200,100+ring*40);
-  rippleTimers.push(setTimeout(()=>im.classList.add('revealed'),delay));
+  if(!byDelay.has(delay))byDelay.set(delay,[]);
+  byDelay.get(delay).push(im);
+ });
+ byDelay.forEach((group,delay)=>{
+  rippleTimers.push(setTimeout(()=>group.forEach(im=>im.classList.add('revealed')),delay));
  });
 }
-function show(i){const prev=curTab,changed=i!==curTab;curTab=i;document.querySelectorAll('.navbtn').forEach((b,j)=>b.classList.toggle('on',j==i));const secs=document.querySelectorAll('section');secs.forEach((s,j)=>s.style.display=j==i?'block':'none');if(i==6)buildWatched();reserveAllGridHeights();preloadAllPosters(i);rippleReveal(secs[i]);if(changed){window.scrollTo(0,0);const sec=secs[i];if(sec&&sec.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches)sec.animate([{opacity:0,transform:'translateX('+(i>prev?42:-42)+'px)'},{opacity:1,transform:'translateX(0)'}],{duration:340,easing:'cubic-bezier(.22,.61,.36,1)'})}}
+function show(i){const prev=curTab,changed=i!==curTab;curTab=i;document.querySelectorAll('.navbtn').forEach((b,j)=>b.classList.toggle('on',j==i));const secs=document.querySelectorAll('section');secs.forEach((s,j)=>s.style.display=j==i?'block':'none');if(i==6)buildWatched();{const g=secs[i]&&secs[i].querySelector('.grid');if(g)reserveGridHeight(g)}window.dispatchEvent(new Event('watchlist-geo'));preloadAllPosters(i);rippleReveal(secs[i]);if(changed){window.scrollTo(0,0);const sec=secs[i];if(sec&&sec.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches)sec.animate([{opacity:0,transform:'translateX('+(i>prev?42:-42)+'px)'},{opacity:1,transform:'translateX(0)'}],{duration:340,easing:'cubic-bezier(.22,.61,.36,1)'})}}
 /* Gentle horizontal swipe on the main card area -> prev/next nav section.
    A short, easy swipe is enough: >=44px horizontal (or >=28px at
    >=0.32px/ms flick velocity), at least 1.35x more horizontal than
@@ -575,11 +603,12 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
     frame.style.width=vpW+'px';frame.style.height=vpH+'px';
     frame.style.transform='translate('+vpLeft+'px,'+vpTop+'px)';}
   }
+  function onViewportChange(){syncVisualViewport();refreshBarCache();update()}
   if(window.visualViewport){
-   window.visualViewport.addEventListener('resize',update);
-   window.visualViewport.addEventListener('scroll',update);
+   window.visualViewport.addEventListener('resize',onViewportChange,{passive:true});
+   window.visualViewport.addEventListener('scroll',onViewportChange,{passive:true});
   }
-  window.addEventListener('orientationchange',update);
+  window.addEventListener('orientationchange',onViewportChange);
  function pct(pos,max){return max>0?Math.min(1,Math.max(0,pos/max)):1}
  // Lerped (smoothed) scroll progress: bars ease toward the real scroll
  // position every animation frame instead of jumping with each scroll event.
@@ -599,9 +628,9 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
     Deliberately avoids colours already used in the UI: IMDb yellow,
     white/grey text and backgrounds, and the green watched checkbox. */
  const BAR_COLOURS=[['#536dfe','rgba(83,109,254,.95)'],['#e84393','rgba(232,67,147,.85)'],['#00bcd4','rgba(0,188,212,.85)'],['#e53935','rgba(229,57,53,.85)'],['#1e88e5','rgba(30,136,229,.85)'],['#fb8c00','rgba(251,140,0,.85)'],['#8e24aa','rgba(142,36,170,.85)'],['#00897b','rgba(0,137,123,.85)']];
- let barColourIndex=-1;
+ let barColourIndex=-1,selectedIndex=0,navBottomCache=0,phoneCache=false;
  function syncBarColour(){
-  const i=navBtns.findIndex(b=>b.classList.contains('on'));
+  const i=selectedIndex;
   if(i<0||i===barColourIndex)return;
   barColourIndex=i;
   const c=BAR_COLOURS[i%BAR_COLOURS.length];
@@ -647,10 +676,13 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
   const mainEl=document.getElementById('main');
   const visibleSec=[...mainEl.querySelectorAll('section')].find(sec=>sec.style.display!=='none');
   const secHeight=mainEl.offsetTop+(visibleSec?visibleSec.offsetHeight:0);
+  const wa=anchors[navBtns.indexOf(watchedBtn)]||0;
   geoCache={anchors:anchors,
    navMax:Math.max(0,nav.scrollWidth-nav.clientWidth),
    pageHeight:secHeight,
-   vh:window.innerHeight,vw:window.innerWidth};
+   vh:window.innerHeight,vw:window.innerWidth,
+   watchedAnchor:wa,
+   floor:wa>0?Math.min(1,Math.max(0,(anchors[selectedIndex]||0)/wa)):0};
   return geoCache;
  }
  function navAnchorPct(b){return geo().anchors[navBtns.indexOf(b)]||0}
@@ -659,12 +691,7 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
  // not scroll the navbar, so raw navbar scroll % can still be 0; without
  // this floor the bar fell back to 0 after scrolling the page down and
  // back up. With it, the bar returns to the selected button's %.
- function selectedNavFloor(){
-  const sel=navBtns.find(b=>b.classList.contains('on'));
-  if(!sel||!watchedBtn)return 0;
-  const wa=navAnchorPct(watchedBtn);
-  return wa>0?Math.min(1,Math.max(0,navAnchorPct(sel)/wa)):0;
- }
+ function selectedNavFloor(){return geo().floor}
  function autoSelectFromNavScroll(){
   if(performance.now()<autoLockUntil)return;
   const max=nav.scrollWidth-nav.clientWidth;
@@ -673,7 +700,7 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
   const anchorPct=navAnchorPct;
   let best=0,bestDist=Infinity;
   navBtns.forEach((b,i)=>{const d=Math.abs(pctNow-anchorPct(b));if(d<bestDist){bestDist=d;best=i}});
-  const current=navBtns.findIndex(b=>b.classList.contains('on'));
+  const current=selectedIndex;
   if(best===current||typeof show!=='function')return;
   if(current>=0&&Math.abs(pctNow-anchorPct(navBtns[current]))-bestDist<4/max)return; // hysteresis
   show(best);
@@ -693,12 +720,12 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
   // If the navbar fits without scrolling, fall back to tab position.
   const actualMax=geo().navMax;
   const floor=selectedNavFloor();
-  if(actualMax>0&&watchedBtn&&navAnchorPct(watchedBtn)>0){
-   navTarget=Math.max(floor,Math.min(1,Math.max(0,(nav.scrollLeft/actualMax)/navAnchorPct(watchedBtn))));
+  const wa=geo().watchedAnchor;
+  if(actualMax>0&&watchedBtn&&wa>0){
+   navTarget=Math.max(floor,Math.min(1,Math.max(0,(nav.scrollLeft/actualMax)/wa)));
   }else if(watchedBtn){
-   const sel=navBtns.findIndex(b=>b.classList.contains('on'));
    const wi=navBtns.indexOf(watchedBtn);
-   navTarget=Math.max(floor,wi>0?Math.min(1,Math.max(0,sel/wi)):0);
+   navTarget=Math.max(floor,wi>0?Math.min(1,Math.max(0,selectedIndex/wi)):0);
   }else navTarget=floor;
   // Webpage vertical scroll only (never popout/card scroll) -> side bars grow down, bottom grows centre-out to meet them
   const d=document.documentElement;const y=d.classList.contains('modal-open')?parseFloat(d.dataset.lockedScrollY||0):window.scrollY;
@@ -713,11 +740,7 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
   if(!started){navCurrent=navTarget;pageCurrent=pageTarget;topCurrent=Math.max(navCurrent,pageCurrent);started=true}
  }
  function render(){
-  syncBarColour(); // smooth .45s CSS transition when category changes
-  syncVisualViewport();
-  const navBottom=nav.getBoundingClientRect().bottom;
-  const anchor=Math.max(0,navBottom-vpTop); // local to translated frame
-  topBar.style.top=navBottom+'px'; // top bar is not translated
+  const anchor=Math.max(0,navBottomCache-vpTop); // cached; no layout read per frame
   /* Top bar holds its navbar/selected-button % as a minimum while the
      page scrolls. It must NOT drop toward the page % (which starts at
      0) when scrolling begins. Only once page scroll % passes that
@@ -727,7 +750,7 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
      on a tab change it eases straight to the new selected floor while
      the side/bottom bars ease back to zero, instead of being held up
      by the old page % until that finishes draining. */
-  const tw=(topCurrent*100).toFixed(3)+'%';if(tw!==render._tw){render._tw=tw;topBar.style.width=tw}
+  const tw=topCurrent.toFixed(5);if(tw!==render._tw){render._tw=tw;topBar.style.transform='scaleX('+tw+')'} // transform-only, composited
   /* --- Curved bottom corners, done with maths, not a fading overlay ---
      Each side is one path: down the screen edge, round a quarter-circle
      arc of outer radius R (phone only; R=0 = square desktop corner),
@@ -748,7 +771,7 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
      stroke-dasharray [a, L-a-b, b, L] shows exactly the first a px
      (side front) and last b px (bottom front) of the path length L. */
   const W=vpW,H=vpH,p=pageCurrent; // visual viewport: bottom = real screen bottom even as Chrome toolbar hides
-  const phone=window.matchMedia('(hover:none) and (pointer:coarse) and (max-width:820px)').matches;
+  const phone=phoneCache;
   const curveT=phone?Math.min(1,Math.max(0,(p-0.99)/0.01)):0; // curvature ONLY at 99-100% scroll
   const R=curveT*Math.min(32,W/2-2,Math.max(0,(H-anchor)/2));
   const rc=Math.max(0,R-1.5);              // centreline arc radius
@@ -777,7 +800,7 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
   }
  }
  let addMoreForced=false;
- let lastBarTab=navBtns.findIndex(b=>b.classList.contains('on'));
+ let lastBarTab=selectedIndex;
  function tick(now){
   rafId=null;
   const rawDt=lastTime?now-lastTime:16.7;const dt=Math.min(100,rawDt);lastTime=now;
@@ -788,7 +811,7 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
      bars lerp smoothly back to zero from wherever they were (e.g.
      100% on the previous tab) and the top bar lerps to the new floor,
      rather than snapping. Add more/Watched forcing below still wins. */
-  const selTab=navBtns.findIndex(b=>b.classList.contains('on'));
+  const selTab=selectedIndex;
   if(selTab>=0&&selTab!==lastBarTab){lastBarTab=selTab;invalidateGeo()}
   /* Read real scroll position EVERY frame, not only on scroll events.
      During a flick scroll events are coalesced/throttled (momentum,
@@ -820,7 +843,7 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
   render();
   rafId=requestAnimationFrame(tick); // always track navbar slide + lerp
  }
- function update(){readTargets();if(rafId===null)rafId=requestAnimationFrame(tick)}
+ function update(){if(rafId===null)rafId=requestAnimationFrame(tick)} // passive scroll: just wake the bar loop; tick reads scroll pos itself
  [watchedBtn,addMoreBtn].forEach(btn=>{if(btn)btn.addEventListener('click',()=>{
   const left=btn===watchedBtn?navBarMax():Math.max(0,Math.min(nav.scrollWidth-nav.clientWidth,btn.offsetLeft+btn.offsetWidth-nav.clientWidth));
   if(left>nav.scrollLeft){try{nav.scrollTo({left:left,behavior:'smooth'})}catch(e){nav.scrollLeft=left}}
@@ -874,11 +897,24 @@ preloadAllPosters(0);rippleReveal(document.getElementById('s0')); // ALL posters
  nav.addEventListener('click',e=>{
   if(suppressClick){suppressClick=false;e.preventDefault();e.stopPropagation()}
  },true);
+ /* All layout reads for the bars live here, run on resize / viewport
+    change / tab change only -- never per frame, never on scroll. */
+ function refreshBarCache(){
+  navBottomCache=nav.getBoundingClientRect().bottom;
+  topBar.style.top=navBottomCache+'px';
+  phoneCache=window.matchMedia('(hover:none) and (pointer:coarse) and (max-width:820px)').matches;
+ }
+ selectedIndex=Math.max(0,navBtns.findIndex(b=>b.classList.contains('on')));
+ syncBarColour();syncVisualViewport();refreshBarCache();
+ new MutationObserver(()=>{
+  const i=navBtns.findIndex(b=>b.classList.contains('on'));
+  if(i>=0&&i!==selectedIndex){selectedIndex=i;invalidateGeo();syncBarColour();refreshBarCache();update()}
+ }).observe(nav,{attributes:true,attributeFilter:['class'],subtree:true});
+ window.addEventListener('watchlist-geo',()=>{invalidateGeo();refreshBarCache();update()});
  nav.addEventListener('scroll',()=>{autoSelectFromNavScroll();update()},{passive:true});
  window.addEventListener('scroll',update,{passive:true});
  window.addEventListener('resize',()=>{document.documentElement.style.setProperty('--nav-h',nav.offsetHeight+'px');
-  if(!geoCache||Math.abs(window.innerWidth-geoCache.vw)>1)invalidateGeo();update()});
- document.addEventListener('click',()=>requestAnimationFrame(()=>{invalidateGeo();update()}),{passive:true});
- requestAnimationFrame(update);setTimeout(update,300);
+  if(!geoCache||Math.abs(window.innerWidth-geoCache.vw)>1)invalidateGeo();refreshBarCache();update()});
+ requestAnimationFrame(update);setTimeout(()=>{refreshBarCache();update()},300);
 })();
 </script>
