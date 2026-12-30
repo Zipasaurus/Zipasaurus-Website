@@ -114,6 +114,11 @@ textarea{background:#050805;color:#c8ffd8;border:1px solid var(--term-line);bord
 #site-top .site-links{position:static!important;transform:none!important}
 #site-top{isolation:isolate}
 @media(max-width:640px){.site-head{padding:10px 12px 8px}.site-head .prompt{font-size:12.5px}.site-links{font-size:13px;gap:4px 12px}.grid{gap:7px;padding:10px}}
+
+#wl-search{flex:0 1 190px;min-width:110px;margin-left:6px;padding:8px 12px;background:#161616;color:#fff;border:1px solid var(--term,#444);border-radius:999px;font:600 14px inherit;outline:none}
+#wl-search:focus{border-color:var(--bar,#f5c518)}
+#wl-search::placeholder{color:#888}
+.wl-noresults{padding:28px 16px;text-align:center;color:#aaa;font-size:15px}
 </style>
 <div id=nav-scroll-bar></div><svg id=scroll-frame aria-hidden=true><path id=frame-left></path><path id=frame-right></path></svg><div id=site-top><header class=site-head>
 <div class=prompt>zipasaurus@portfolio:~$ cat ./watchlist/<b>ratings.db</b></div><nav class=site-links>
@@ -231,7 +236,7 @@ function refreshBadges(root){cardEls.forEach(([x,b])=>{if(root&&!root.contains(b
    scrollHeight) are unaffected by whether images have loaded yet. */
 function reserveGridHeight(g){
  if(!g)return;
- const cards=g.querySelectorAll(':scope > .card');
+ const cards=[...g.querySelectorAll(':scope > .card')].filter(c=>c.style.display!=='none'); // search-filtered cards reserve no height
  if(!cards.length){g.style.height='';g.style.minHeight='20px';return}
  const width=g.clientWidth||document.getElementById('main').clientWidth||window.innerWidth;
  const inner=Math.max(130,width-20);
@@ -272,13 +277,43 @@ function teardownSections(except){
  posterImgs.forEach(set=>set.forEach(img=>{if(!img.isConnected)set.delete(img)}));
 }
 let saveBtn=document.createElement('button');saveBtn.type='button';saveBtn.className='save-top';saveBtn.textContent='💾 Save HTML';saveBtn.onclick=saveHTML;nav.appendChild(saveBtn);
+/* Title search (Shaun, 2026-12-30): filters the current tab's poster
+   cards by title as you type; the query stays applied across tab
+   switches and Watched rebuilds. Esc clears, Ctrl/Cmd+K focuses. */
+let searchInput=document.createElement('input');searchInput.id='wl-search';searchInput.type='search';
+searchInput.placeholder='Search titles…';searchInput.setAttribute('aria-label','Search titles');
+nav.insertBefore(searchInput,saveBtn);
+window.applyWatchlistSearch=function(){
+ const q=searchInput.value.trim().toLowerCase();
+ const sec=document.getElementById('s'+curTab);if(!sec)return;
+ const grid=sec.querySelector('.grid');
+ let nr=sec.querySelector('.wl-noresults');
+ if(!grid){if(nr)nr.remove();return}
+ let shown=0;
+ grid.querySelectorAll(':scope > .card').forEach(c=>{
+  const hit=!q||(c.dataset.title||'').toLowerCase().includes(q);
+  c.style.display=hit?'':'none';
+  if(hit){shown++;const im=c.querySelector('img');if(im)im.classList.add('revealed')}
+ });
+ if(q&&!shown){if(!nr){nr=document.createElement('div');nr.className='wl-noresults';sec.appendChild(nr)}
+  nr.textContent='No titles match \u201C'+searchInput.value.trim()+'\u201D in this tab.'}
+ else if(nr)nr.remove();
+ reserveGridHeight(grid);
+ window.dispatchEvent(new Event('watchlist-geo'));
+};
+searchInput.addEventListener('input',()=>{window.applyWatchlistSearch();window.scrollTo(0,0)});
+searchInput.addEventListener('keydown',e=>{if(e.key==='Escape'){searchInput.value='';window.applyWatchlistSearch();searchInput.blur()}});
+window.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();searchInput.focus();searchInput.select()}
+});
+
 function buildWatched(){let sy=window.scrollY;let sec=document.getElementById('s6');sec.innerHTML='';
  let filters=document.createElement('div');[['All',-1],...D.cats.slice(0,5).map((c,i)=>[c,i])].forEach(([label,v])=>{let b=document.createElement('button');b.className='filterbtn'+(watchFilter==v?' on':'');b.dataset.cat=v;b.textContent=label;b.onclick=()=>{watchFilter=v;buildWatched()};filters.appendChild(b)});sec.appendChild(filters);
  let g=document.createElement('div');g.className='grid';
  // unique by title, prefer non-Dad category
  let uniq=[...new Map(D.items.filter(isWatched).sort((a,b)=>a.cat-b.cat).map(x=>[x.title,x])).values()];
  uniq.filter(x=>watchFilter<0||x.cat==watchFilter).forEach(x=>g.appendChild(makeCard(x)));
- sec.appendChild(g);reserveGridHeight(g);refreshBadges(sec);queueSection(6,true);window.dispatchEvent(new Event('watchlist-geo'));rippleReveal(sec);if(!modalOpen)window.scrollTo(0,sy)}
+ sec.appendChild(g);reserveGridHeight(g);refreshBadges(sec);queueSection(6,true);window.dispatchEvent(new Event('watchlist-geo'));rippleReveal(sec);if(window.applyWatchlistSearch)window.applyWatchlistSearch();if(!modalOpen)window.scrollTo(0,sy)}
 function openItem(x,keepModalScroll){curItem=x;requestHighPoster(x.poster,true);
  let p=pct(x);
  document.getElementById('left').innerHTML=`<img src="${esc(sizedPosterSrc(x.poster,500))}" decoding="async"><h2>${esc(x.title)}</h2>`+x.info.filter(i=>!/\bN\/A\b/i.test(i)).map(i=>`<div>${esc(i)}</div>`).join('')+`<div id=completion><b>Completion: ${p}%</b>${totalEps(x)?` (${doneEps(x)}/${totalEps(x)} episodes)`:''}</div>`;
@@ -637,7 +672,7 @@ function rippleReveal(sec){
   else rippleTimers.push(setTimeout(()=>group.forEach(im=>im.classList.add('revealed')),delay));
  });
 }
-function show(i){const prev=curTab,changed=i!==curTab;curTab=i;document.querySelectorAll('.navbtn').forEach((b,j)=>b.classList.toggle('on',j==i));const secs=document.querySelectorAll('section');secs.forEach((s,j)=>s.style.display=j==i?'block':'none');teardownSections(i);buildSection(i);if(i==6)buildWatched();{const g=secs[i]&&secs[i].querySelector('.grid');if(g)reserveGridHeight(g)}window.dispatchEvent(new Event('watchlist-geo'));preloadAllPosters(i);rippleReveal(secs[i]);if(changed){window.scrollTo(0,0);const sec=secs[i];if(sec&&sec.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches)sec.animate([{opacity:0,transform:'translateX('+(i>prev?42:-42)+'px)'},{opacity:1,transform:'translateX(0)'}],{duration:340,easing:'cubic-bezier(.22,.61,.36,1)'})}}
+function show(i){const prev=curTab,changed=i!==curTab;curTab=i;document.querySelectorAll('.navbtn').forEach((b,j)=>b.classList.toggle('on',j==i));const secs=document.querySelectorAll('section');secs.forEach((s,j)=>s.style.display=j==i?'block':'none');teardownSections(i);buildSection(i);if(i==6)buildWatched();{const g=secs[i]&&secs[i].querySelector('.grid');if(g)reserveGridHeight(g)}if(window.applyWatchlistSearch)window.applyWatchlistSearch();window.dispatchEvent(new Event('watchlist-geo'));preloadAllPosters(i);rippleReveal(secs[i]);if(changed){window.scrollTo(0,0);const sec=secs[i];if(sec&&sec.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches)sec.animate([{opacity:0,transform:'translateX('+(i>prev?42:-42)+'px)'},{opacity:1,transform:'translateX(0)'}],{duration:340,easing:'cubic-bezier(.22,.61,.36,1)'})}}
 /* Gentle horizontal swipe on the main card area -> prev/next nav section.
    A short, easy swipe is enough: >=44px horizontal (or >=28px at
    >=0.32px/ms flick velocity), at least 1.35x more horizontal than
